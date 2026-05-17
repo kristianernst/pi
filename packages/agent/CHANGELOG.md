@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Added a request-context preparation hook for request-scoped provider options such as hosted tools.
+
 ## [0.74.1] - 2026-05-16
 
 ## [0.74.0] - 2026-05-07

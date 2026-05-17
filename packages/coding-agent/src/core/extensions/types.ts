@@ -20,6 +20,7 @@ import type {
 	AssistantMessageEvent,
 	AssistantMessageEventStream,
 	Context,
+	HostedTool,
 	ImageContent,
 	Model,
 	OAuthCredentials,
@@ -1134,6 +1135,9 @@ export interface ExtensionAPI {
 		tool: ToolDefinition<TParams, TDetails, TState>,
 	): void;
 
+	/** Register a provider-hosted tool that is attached to matching model requests. */
+	registerHostedTool(tool: HostedToolDefinition): void;
+
 	// =========================================================================
 	// Command, Shortcut, Flag Registration
 	// =========================================================================
@@ -1387,6 +1391,25 @@ export interface RegisteredTool {
 	sourceInfo: SourceInfo;
 }
 
+export interface HostedToolContext {
+	model: Model<Api>;
+	context: Context;
+}
+
+export interface HostedToolDefinition {
+	name: string;
+	supports?: (context: HostedToolContext) => boolean | Promise<boolean>;
+	create: (
+		context: HostedToolContext,
+	) => HostedTool | HostedTool[] | undefined | Promise<HostedTool | HostedTool[] | undefined>;
+	promptGuidelines?: string[] | ((context: HostedToolContext) => string[] | Promise<string[]>);
+}
+
+export interface RegisteredHostedTool {
+	definition: HostedToolDefinition;
+	sourceInfo: SourceInfo;
+}
+
 export interface ExtensionFlag {
 	name: string;
 	description?: string;
@@ -1541,6 +1564,7 @@ export interface Extension {
 	sourceInfo: SourceInfo;
 	handlers: Map<string, HandlerFn[]>;
 	tools: Map<string, RegisteredTool>;
+	hostedTools: Map<string, RegisteredHostedTool>;
 	messageRenderers: Map<string, MessageRenderer>;
 	commands: Map<string, RegisteredCommand>;
 	flags: Map<string, ExtensionFlag>;

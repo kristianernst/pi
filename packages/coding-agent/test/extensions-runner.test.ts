@@ -5,6 +5,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import type { Context, Model } from "@earendil-works/pi-ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthStorage } from "../src/core/auth-storage.js";
 import { createExtensionRuntime, discoverAndLoadExtensions } from "../src/core/extensions/loader.js";
@@ -79,6 +80,48 @@ describe("ExtensionRunner", () => {
 		compact: () => {},
 		getSystemPrompt: () => "",
 	};
+
+	describe("hosted tools", () => {
+		it("resolves hosted tools and prompt guidelines from extensions", async () => {
+			const extCode = `
+				export default function(pi) {
+					pi.registerHostedTool({
+						name: "openai.web_search",
+						supports: ({ model }) => model.provider === "openai",
+						create: ({ context }) => ({
+							type: "web_search_preview",
+							message_count: context.messages.length,
+						}),
+						promptGuidelines: ["Use web search for recent information."],
+					});
+				}
+			`;
+			fs.writeFileSync(path.join(extensionsDir, "hosted.ts"), extCode);
+
+			const result = await discoverAndLoadExtensions([], tempDir, tempDir);
+			const runner = new ExtensionRunner(result.extensions, result.runtime, tempDir, sessionManager, modelRegistry);
+			const model: Model<"openai-responses"> = {
+				id: "gpt-test",
+				name: "GPT Test",
+				api: "openai-responses",
+				provider: "openai",
+				baseUrl: "https://api.openai.com/v1",
+				reasoning: false,
+				input: ["text"],
+				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+				contextWindow: 128000,
+				maxTokens: 4096,
+			};
+			const context: Context = {
+				messages: [{ role: "user", content: "search", timestamp: Date.now() }],
+			};
+
+			const resolved = await runner.resolveHostedTools({ model, context });
+
+			expect(resolved.hostedTools).toEqual([{ type: "web_search_preview", message_count: 1 }]);
+			expect(resolved.promptGuidelines).toEqual(["Use web search for recent information."]);
+		});
+	});
 
 	describe("shortcut conflicts", () => {
 		it("warns when extension shortcut conflicts with built-in", async () => {

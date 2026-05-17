@@ -330,10 +330,16 @@ export interface Tool<TParameters extends TSchema = TSchema> {
 	parameters: TParameters;
 }
 
+export interface HostedTool {
+	type: string;
+	[key: string]: unknown;
+}
+
 export interface Context {
 	systemPrompt?: string;
 	messages: Message[];
 	tools?: Tool[];
+	hostedTools?: HostedTool[];
 }
 
 /**

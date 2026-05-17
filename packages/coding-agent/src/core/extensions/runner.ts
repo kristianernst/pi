@@ -3,7 +3,7 @@
  */
 
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
-import type { ImageContent, Model } from "@earendil-works/pi-ai";
+import type { HostedTool, ImageContent, Model } from "@earendil-works/pi-ai";
 import type { KeyId } from "@earendil-works/pi-tui";
 import { type Theme, theme } from "../../modes/interactive/theme/theme.js";
 import type { ResourceDiagnostic } from "../diagnostics.js";
@@ -31,6 +31,7 @@ import type {
 	ExtensionRuntime,
 	ExtensionShortcut,
 	ExtensionUIContext,
+	HostedToolContext,
 	InputEvent,
 	InputEventResult,
 	InputSource,
@@ -39,6 +40,7 @@ import type {
 	MessageRenderer,
 	ProviderConfig,
 	RegisteredCommand,
+	RegisteredHostedTool,
 	RegisteredTool,
 	ReplacedSessionContext,
 	ResolvedCommand,
@@ -392,6 +394,50 @@ export class ExtensionRunner {
 			}
 		}
 		return undefined;
+	}
+
+	/** Get all registered hosted tools from all extensions (first registration per name wins). */
+	getAllRegisteredHostedTools(): RegisteredHostedTool[] {
+		const hostedToolsByName = new Map<string, RegisteredHostedTool>();
+		for (const ext of this.extensions) {
+			for (const hostedTool of ext.hostedTools.values()) {
+				if (!hostedToolsByName.has(hostedTool.definition.name)) {
+					hostedToolsByName.set(hostedTool.definition.name, hostedTool);
+				}
+			}
+		}
+		return Array.from(hostedToolsByName.values());
+	}
+
+	async resolveHostedTools(
+		context: HostedToolContext,
+	): Promise<{ hostedTools: HostedTool[]; promptGuidelines: string[] }> {
+		const hostedTools: HostedTool[] = [];
+		const promptGuidelines: string[] = [];
+
+		for (const { definition } of this.getAllRegisteredHostedTools()) {
+			if (definition.supports && !(await definition.supports(context))) {
+				continue;
+			}
+
+			const created = await definition.create(context);
+			const createdTools = Array.isArray(created) ? created : created ? [created] : [];
+			if (createdTools.length === 0) {
+				continue;
+			}
+			hostedTools.push(...createdTools);
+
+			if (Array.isArray(definition.promptGuidelines)) {
+				promptGuidelines.push(...definition.promptGuidelines);
+			} else if (definition.promptGuidelines) {
+				promptGuidelines.push(...(await definition.promptGuidelines(context)));
+			}
+		}
+
+		return {
+			hostedTools,
+			promptGuidelines: promptGuidelines.filter((guideline) => guideline.trim().length > 0),
+		};
 	}
 
 	getFlags(): Map<string, ExtensionFlag> {

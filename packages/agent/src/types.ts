@@ -1,6 +1,9 @@
 import type {
+	Api,
 	AssistantMessage,
 	AssistantMessageEvent,
+	Context,
+	HostedTool,
 	ImageContent,
 	Message,
 	Model,
@@ -132,6 +135,22 @@ export interface AgentLoopTurnUpdate {
 
 export interface PrepareNextTurnContext extends ShouldStopAfterTurnContext {}
 
+export interface PrepareRequestContext {
+	/** Model selected for this provider request. */
+	model: Model<Api>;
+	/** LLM context after transformContext and convertToLlm have run. */
+	context: Context;
+}
+
+export interface AgentLoopRequestUpdate {
+	/** Replacement system prompt for this provider request only. */
+	systemPrompt?: string;
+	/** Replacement callable tools for this provider request only. */
+	tools?: Tool[];
+	/** Hosted provider tools to include in this provider request. */
+	hostedTools?: HostedTool[];
+}
+
 export interface AgentLoopConfig extends SimpleStreamOptions {
 	model: Model<any>;
 
@@ -215,6 +234,14 @@ export interface AgentLoopConfig extends SimpleStreamOptions {
 	prepareNextTurn?: (
 		context: PrepareNextTurnContext,
 	) => AgentLoopTurnUpdate | undefined | Promise<AgentLoopTurnUpdate | undefined>;
+
+	/**
+	 * Called after `transformContext` and `convertToLlm`, immediately before the provider request.
+	 * Return request-scoped overrides such as hosted provider tools or prompt additions.
+	 */
+	prepareRequestContext?: (
+		context: PrepareRequestContext,
+	) => AgentLoopRequestUpdate | undefined | Promise<AgentLoopRequestUpdate | undefined>;
 
 	/**
 	 * Returns steering messages to inject into the conversation mid-run.

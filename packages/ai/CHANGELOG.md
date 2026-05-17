@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Added generic hosted tool request support for OpenAI Responses-compatible providers.
+
 ## [0.74.1] - 2026-05-16
 
 ### Added

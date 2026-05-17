@@ -33,6 +33,7 @@ import type {
 	ExtensionAPI,
 	ExtensionFactory,
 	ExtensionRuntime,
+	HostedToolDefinition,
 	LoadExtensionsResult,
 	MessageRenderer,
 	ProviderConfig,
@@ -223,6 +224,14 @@ function createExtensionAPI(
 			runtime.refreshTools();
 		},
 
+		registerHostedTool(tool: HostedToolDefinition): void {
+			runtime.assertActive();
+			extension.hostedTools.set(tool.name, {
+				definition: tool,
+				sourceInfo: extension.sourceInfo,
+			});
+		},
+
 		registerCommand(name: string, options: Omit<RegisteredCommand, "name" | "sourceInfo">): void {
 			runtime.assertActive();
 			extension.commands.set(name, {
@@ -383,6 +392,7 @@ function createExtension(extensionPath: string, resolvedPath: string): Extension
 		sourceInfo: createSyntheticSourceInfo(extensionPath, { source, baseDir }),
 		handlers: new Map(),
 		tools: new Map(),
+		hostedTools: new Map(),
 		messageRenderers: new Map(),
 		commands: new Map(),
 		flags: new Map(),

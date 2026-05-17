@@ -80,6 +80,8 @@ export type {
 	GetThinkingLevelHandler,
 	GrepToolCallEvent,
 	GrepToolResultEvent,
+	HostedToolContext,
+	HostedToolDefinition,
 	// Events - Input
 	InputEvent,
 	InputEventResult,
@@ -104,6 +106,7 @@ export type {
 	ReadToolResultEvent,
 	// Commands
 	RegisteredCommand,
+	RegisteredHostedTool,
 	RegisteredTool,
 	ReplacedSessionContext,
 	ResolvedCommand,

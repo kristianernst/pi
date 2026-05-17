@@ -376,6 +376,17 @@ export class AgentSession {
 	 * happens here instead of in wrappers.
 	 */
 	private _installAgentToolHooks(): void {
+		this.agent.prepareRequestContext = async ({ model, context }) => {
+			const { hostedTools, promptGuidelines } = await this._extensionRunner.resolveHostedTools({ model, context });
+			if (hostedTools.length === 0 && promptGuidelines.length === 0) {
+				return undefined;
+			}
+			return {
+				systemPrompt: this._appendHostedToolPromptGuidelines(context.systemPrompt, promptGuidelines),
+				hostedTools,
+			};
+		};
+
 		this.agent.beforeToolCall = async ({ toolCall, args }) => {
 			const runner = this._extensionRunner;
 			if (!runner.hasHandlers("tool_call")) {
@@ -425,6 +436,18 @@ export class AgentSession {
 				isError: hookResult.isError ?? isError,
 			};
 		};
+	}
+
+	private _appendHostedToolPromptGuidelines(
+		systemPrompt: string | undefined,
+		promptGuidelines: string[],
+	): string | undefined {
+		const guidelines = [...new Set(promptGuidelines.map((line) => line.trim()).filter(Boolean))];
+		if (guidelines.length === 0) {
+			return systemPrompt;
+		}
+		const block = ["<hosted_tools>", ...guidelines.map((line) => `- ${line}`), "</hosted_tools>"].join("\n");
+		return systemPrompt ? `${systemPrompt}\n\n${block}` : block;
 	}
 
 	// =========================================================================

@@ -391,8 +391,8 @@ function buildRequestBody(
 		body.service_tier = options.serviceTier;
 	}
 
-	if (context.tools && context.tools.length > 0) {
-		body.tools = convertResponsesTools(context.tools, { strict: null });
+	if ((context.tools?.length ?? 0) > 0 || (context.hostedTools?.length ?? 0) > 0) {
+		body.tools = convertResponsesTools(context.tools ?? [], context.hostedTools ?? [], { strict: null });
 	}
 
 	if (options?.reasoningEffort !== undefined) {

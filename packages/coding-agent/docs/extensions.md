@@ -8,6 +8,7 @@ Extensions are TypeScript modules that extend pi's behavior. They can subscribe 
 
 **Key capabilities:**
 - **Custom tools** - Register tools the LLM can call via `pi.registerTool()`
+- **Provider-hosted tools** - Register provider-native tools via `pi.registerHostedTool()`
 - **Event interception** - Block or modify tool calls, inject context, customize compaction
 - **User interaction** - Prompt users via `ctx.ui` (select, confirm, input, notify)
 - **Custom UI components** - Full TUI components with keyboard input via `ctx.ui.custom()` for complex interactions
@@ -47,6 +48,7 @@ See [examples/extensions/](../examples/extensions/) for working implementations.
 - [ExtensionAPI Methods](#extensionapi-methods)
 - [State Management](#state-management)
 - [Custom Tools](#custom-tools)
+- [Provider-Hosted Tools](#provider-hosted-tools)
 - [Custom UI](#custom-ui)
 - [Error Handling](#error-handling)
 - [Mode Behavior](#mode-behavior)
@@ -1228,6 +1230,21 @@ Use `promptSnippet` to opt a custom tool into a one-line entry in `Available too
 
 See [dynamic-tools.ts](../examples/extensions/dynamic-tools.ts) for a full example.
 
+### pi.registerHostedTool(definition)
+
+Register a provider-hosted tool that pi attaches directly to matching model requests. Hosted tools are not normal pi tools: the provider executes them, they do not appear in `pi.getAllTools()`, and they are configured from the final provider request context.
+
+Use `supports` to gate a hosted tool by model or provider, `create` to return the raw hosted tool payload, and `promptGuidelines` to add short request-scoped instructions.
+
+```typescript
+pi.registerHostedTool({
+  name: "example.web_search",
+  supports: ({ model }) => model.api === "openai-responses",
+  create: () => ({ type: "web_search_preview" }),
+  promptGuidelines: ["Use web search when the user asks for current external information."],
+});
+```
+
 ```typescript
 import { Type } from "typebox";
 import { StringEnum } from "@earendil-works/pi-ai";
@@ -1695,6 +1712,25 @@ async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
       content: [{ type: "text", text: `Updated ${params.path}` }],
       details: {},
     };
+  });
+}
+```
+
+## Provider-Hosted Tools
+
+Hosted tools let extensions attach provider-native tools to a model request without implementing local tool execution. Use them for provider features such as built-in web search or image generation. The extension chooses when the hosted tool is available by inspecting `{ model, context }`.
+
+Hosted tool definitions are request-scoped. `create()` runs after context transformation and message conversion, so it can inspect the exact messages and system prompt that will be sent to the provider.
+
+```typescript
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+
+export default function (pi: ExtensionAPI) {
+  pi.registerHostedTool({
+    name: "openai.web_search",
+    supports: ({ model }) => model.provider === "openai" && model.api === "openai-responses",
+    create: () => ({ type: "web_search_preview" }),
+    promptGuidelines: ["Use web search for recent facts, prices, release notes, laws, and live schedules."],
   });
 }
 ```

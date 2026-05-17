@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Added extension registration for provider-hosted tools that are attached to matching model requests.
+
 ## [0.74.1] - 2026-05-16
 
 ### New Features

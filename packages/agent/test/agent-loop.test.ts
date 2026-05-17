@@ -1,6 +1,8 @@
 import {
+	type Api,
 	type AssistantMessage,
 	type AssistantMessageEvent,
+	type Context,
 	EventStream,
 	type Message,
 	type Model,
@@ -234,6 +236,49 @@ describe("agentLoop with AgentMessage", () => {
 		expect(transformedMessages.length).toBe(2);
 		// Then convertToLlm receives the pruned messages
 		expect(convertedMessages.length).toBe(2);
+	});
+
+	it("should apply request context updates after convertToLlm", async () => {
+		const context: AgentContext = {
+			systemPrompt: "Base prompt",
+			messages: [createUserMessage("old")],
+			tools: [],
+		};
+		const userPrompt: AgentMessage = createUserMessage("new");
+		let requestContext: Context | undefined;
+		let capturedContext: Context | undefined;
+
+		const config: AgentLoopConfig = {
+			model: createModel(),
+			transformContext: async (messages) => messages.slice(-1),
+			convertToLlm: identityConverter,
+			prepareRequestContext: ({ context }) => {
+				requestContext = context;
+				return {
+					systemPrompt: `${context.systemPrompt}\n\nHosted tools enabled.`,
+					hostedTools: [{ type: "web_search_preview", search_context_size: "low" }],
+				};
+			},
+		};
+
+		const streamFn = (_model: Model<Api>, llmContext: Context) => {
+			capturedContext = llmContext;
+			const stream = new MockAssistantStream();
+			queueMicrotask(() => {
+				const message = createAssistantMessage([{ type: "text", text: "Response" }]);
+				stream.push({ type: "done", reason: "stop", message });
+			});
+			return stream;
+		};
+
+		const stream = agentLoop([userPrompt], context, config, undefined, streamFn);
+		for await (const _ of stream) {
+			// consume
+		}
+
+		expect(requestContext?.messages).toHaveLength(1);
+		expect(capturedContext?.systemPrompt).toBe("Base prompt\n\nHosted tools enabled.");
+		expect(capturedContext?.hostedTools).toEqual([{ type: "web_search_preview", search_context_size: "low" }]);
 	});
 
 	it("should handle tool calls and results", async () => {

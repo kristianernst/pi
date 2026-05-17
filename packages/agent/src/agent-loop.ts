@@ -294,6 +294,15 @@ async function streamAssistantResponse(
 		messages: llmMessages,
 		tools: context.tools,
 	};
+	const requestUpdate = await config.prepareRequestContext?.({
+		model: config.model,
+		context: llmContext,
+	});
+	if (requestUpdate) {
+		llmContext.systemPrompt = requestUpdate.systemPrompt ?? llmContext.systemPrompt;
+		llmContext.tools = requestUpdate.tools ?? llmContext.tools;
+		llmContext.hostedTools = requestUpdate.hostedTools;
+	}
 
 	const streamFunction = streamFn || streamSimple;
 

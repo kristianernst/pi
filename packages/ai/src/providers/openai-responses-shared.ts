@@ -17,6 +17,7 @@ import type {
 	Api,
 	AssistantMessage,
 	Context,
+	HostedTool,
 	ImageContent,
 	Model,
 	StopReason,
@@ -265,15 +266,22 @@ export function convertResponsesMessages<TApi extends Api>(
 // Tool conversion
 // =============================================================================
 
-export function convertResponsesTools(tools: Tool[], options?: ConvertResponsesToolsOptions): OpenAITool[] {
+export function convertResponsesTools(
+	tools: Tool[],
+	hostedTools: HostedTool[] = [],
+	options?: ConvertResponsesToolsOptions,
+): OpenAITool[] {
 	const strict = options?.strict === undefined ? false : options.strict;
-	return tools.map((tool) => ({
-		type: "function",
-		name: tool.name,
-		description: tool.description,
-		parameters: tool.parameters as any, // TypeBox already generates JSON Schema
-		strict,
-	}));
+	return [
+		...tools.map((tool) => ({
+			type: "function" as const,
+			name: tool.name,
+			description: tool.description,
+			parameters: tool.parameters as any, // TypeBox already generates JSON Schema
+			strict,
+		})),
+		...(hostedTools as unknown as OpenAITool[]),
+	];
 }
 
 // =============================================================================
