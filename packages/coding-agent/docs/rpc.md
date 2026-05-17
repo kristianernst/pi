@@ -834,6 +834,12 @@ The `assistantMessageEvent` field contains one of these delta types:
 | `thinking_start` | Thinking block started |
 | `thinking_delta` | Thinking content chunk |
 | `thinking_end` | Thinking block ended |
+| `image_start` | Image content block started |
+| `image_delta` | Image content update |
+| `image_end` | Image content block ended |
+| `hosted_tool_start` | Provider-hosted tool call started |
+| `hosted_tool_update` | Provider-hosted tool call status update |
+| `hosted_tool_end` | Provider-hosted tool call ended |
 | `toolcall_start` | Tool call started |
 | `toolcall_delta` | Tool call arguments chunk |
 | `toolcall_end` | Tool call ended (includes full `toolCall` object) |

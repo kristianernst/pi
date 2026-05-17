@@ -159,6 +159,9 @@ function assistantContentToText(content: AssistantMessage["content"]): string {
 			if (block.type === "image") {
 				return `[image:${block.mimeType}:${block.data.length}]`;
 			}
+			if (block.type === "hostedToolCall") {
+				return `${block.name}:${block.status}`;
+			}
 			return `${block.name}:${JSON.stringify(block.arguments)}`;
 		})
 		.join("\n");
@@ -376,6 +379,23 @@ async function streamWithDeltas(
 				stream.push({ type: "image_delta", contentIndex: index, data: block.data, partial: { ...partial } });
 			}
 			stream.push({ type: "image_end", contentIndex: index, image: block, partial: { ...partial } });
+			continue;
+		}
+
+		if (block.type === "hostedToolCall") {
+			partial.content = [...partial.content, { ...block }];
+			stream.push({
+				type: "hosted_tool_start",
+				contentIndex: index,
+				hostedToolCall: block,
+				partial: { ...partial },
+			});
+			stream.push({
+				type: "hosted_tool_end",
+				contentIndex: index,
+				hostedToolCall: block,
+				partial: { ...partial },
+			});
 			continue;
 		}
 

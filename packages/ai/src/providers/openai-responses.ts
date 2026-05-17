@@ -18,7 +18,12 @@ import { AssistantMessageEventStream } from "../utils/event-stream.js";
 import { headersToRecord } from "../utils/headers.js";
 import { isCloudflareProvider, resolveCloudflareBaseUrl } from "./cloudflare.js";
 import { buildCopilotDynamicHeaders, hasCopilotVisionInput } from "./github-copilot-headers.js";
-import { convertResponsesMessages, convertResponsesTools, processResponsesStream } from "./openai-responses-shared.js";
+import {
+	addHostedToolIncludes,
+	convertResponsesMessages,
+	convertResponsesTools,
+	processResponsesStream,
+} from "./openai-responses-shared.js";
 import { buildBaseOptions } from "./simple-options.js";
 
 const OPENAI_TOOL_CALL_PROVIDERS = new Set(["openai", "openai-codex", "opencode"]);
@@ -243,6 +248,7 @@ function buildParams(model: Model<"openai-responses">, context: Context, options
 
 	if ((context.tools?.length ?? 0) > 0 || (context.hostedTools?.length ?? 0) > 0) {
 		params.tools = convertResponsesTools(context.tools ?? [], context.hostedTools ?? []);
+		params.include = addHostedToolIncludes(params.include, context.hostedTools);
 	}
 
 	if (model.reasoning) {
@@ -254,7 +260,7 @@ function buildParams(model: Model<"openai-responses">, context: Context, options
 				effort: effort as NonNullable<typeof params.reasoning>["effort"],
 				summary: options?.reasoningSummary || "auto",
 			};
-			params.include = ["reasoning.encrypted_content"];
+			params.include = addHostedToolIncludes(["reasoning.encrypted_content"], context.hostedTools);
 		} else if (model.provider !== "github-copilot" && model.thinkingLevelMap?.off !== null) {
 			params.reasoning = {
 				effort: (model.thinkingLevelMap?.off ?? "none") as NonNullable<typeof params.reasoning>["effort"],

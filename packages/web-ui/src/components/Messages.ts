@@ -22,6 +22,17 @@ export type UserMessageWithAttachments = {
 	attachments?: Attachment[];
 };
 
+type HostedToolCallContent = {
+	type: "hostedToolCall";
+	id: string;
+	name: string;
+	status: string;
+	action?: Record<string, unknown>;
+	hostedToolSignature?: string;
+};
+
+type AssistantContent = AssistantMessageType["content"][number] | HostedToolCallContent;
+
 // Artifact message type for session persistence
 export interface ArtifactMessage {
 	role: "artifact";
@@ -101,11 +112,36 @@ export class AssistantMessage extends LitElement {
 		this.style.display = "block";
 	}
 
+	private formatHostedToolCall(chunk: HostedToolCallContent): string {
+		let detail = "";
+		if (chunk.action?.type === "search") {
+			const rawQueries = Array.isArray(chunk.action.queries) ? (chunk.action.queries as unknown[]) : [];
+			const queries = rawQueries.filter((query): query is string => typeof query === "string");
+			const query = typeof chunk.action.query === "string" ? chunk.action.query : queries[0];
+			if (query) {
+				detail = `: ${query}`;
+			}
+		} else if (chunk.action?.type === "open_page" && typeof chunk.action.url === "string") {
+			detail = `: ${chunk.action.url}`;
+		} else if (chunk.action?.type === "find_in_page" && typeof chunk.action.pattern === "string") {
+			detail = `: ${chunk.action.pattern}`;
+		}
+		return `Provider ${chunk.name} ${chunk.status}${detail}`;
+	}
+
+	private renderHostedToolCall(chunk: HostedToolCallContent): TemplateResult {
+		return html`
+			<div class="rounded border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+				${this.formatHostedToolCall(chunk)}
+			</div>
+		`;
+	}
+
 	override render() {
 		// Render content in the order it appears
 		const orderedParts: TemplateResult[] = [];
 
-		for (const chunk of this.message.content) {
+		for (const chunk of this.message.content as AssistantContent[]) {
 			if (chunk.type === "text" && chunk.text.trim() !== "") {
 				orderedParts.push(html`<markdown-block .content=${chunk.text}></markdown-block>`);
 			} else if (chunk.type === "image" && chunk.data) {
@@ -120,6 +156,8 @@ export class AssistantMessage extends LitElement {
 				orderedParts.push(
 					html`<thinking-block .content=${chunk.thinking} .isStreaming=${this.isStreaming}></thinking-block>`,
 				);
+			} else if (chunk.type === "hostedToolCall") {
+				orderedParts.push(this.renderHostedToolCall(chunk));
 			} else if (chunk.type === "toolCall") {
 				if (!this.hideToolCalls) {
 					const tool = this.tools?.find((t) => t.name === chunk.name);

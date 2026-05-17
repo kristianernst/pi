@@ -6,6 +6,11 @@
 
 - Added extension registration for provider-hosted tools that are attached to matching model requests.
 - Added built-in OpenAI hosted image generation and web search extension tools.
+- Added TUI, HTML export, and compaction handling for provider-hosted tool calls.
+
+### Fixed
+
+- Fixed `--no-tools` / `noTools: "all"` so provider-hosted tools are not attached to model requests.
 
 ## [0.75.0] - 2026-05-17
 

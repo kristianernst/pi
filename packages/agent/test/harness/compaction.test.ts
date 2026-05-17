@@ -296,6 +296,20 @@ describe("harness compaction", () => {
 		expect(estimateTokens(bashExecution)).toBeGreaterThan(0);
 		expect(estimateTokens(branchSummaryMessage)).toBeGreaterThan(0);
 		expect(estimateTokens(compactionSummaryMessage)).toBeGreaterThan(0);
+		expect(
+			estimateTokens({
+				...assistant,
+				content: [
+					{
+						type: "hostedToolCall",
+						id: "ws_test",
+						name: "web_search",
+						status: "completed",
+						action: { type: "search", query: "grok latest" },
+					},
+				],
+			}),
+		).toBeGreaterThan(0);
 		expect(estimateTokens({ role: "unknown", timestamp: Date.now() } as unknown as AgentMessage)).toBe(0);
 		expect(
 			getLastAssistantUsage([createMessageEntry(createUserMessage("user")), createMessageEntry(assistant)]),
@@ -457,6 +471,38 @@ describe("harness compaction", () => {
 		const result = serializeConversation(messages);
 		expect(result).toContain("[Assistant images]: 1 image (image/png)");
 		expect(result).not.toContain("assistant-image-bytes");
+	});
+
+	it("serializes hosted tool calls for summarization", () => {
+		const messages = convertMessages([
+			{
+				role: "assistant",
+				content: [
+					{
+						type: "hostedToolCall",
+						id: "ws_test",
+						name: "web_search",
+						status: "completed",
+						action: { type: "search", query: "grok latest" },
+					},
+				],
+				api: "openai-responses",
+				provider: "openai",
+				model: "test",
+				usage: {
+					input: 0,
+					output: 0,
+					cacheRead: 0,
+					cacheWrite: 0,
+					totalTokens: 0,
+					cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+				},
+				stopReason: "stop",
+				timestamp: Date.now(),
+			},
+		]);
+		const result = serializeConversation(messages);
+		expect(result).toContain('[Assistant hosted tool calls]: web_search[completed] query="grok latest"');
 	});
 
 	it("passes reasoning through generateSummary only for reasoning models with thinking enabled", async () => {

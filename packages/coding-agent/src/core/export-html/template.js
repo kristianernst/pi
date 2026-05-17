@@ -886,6 +886,21 @@
         return out;
       }
 
+      function formatHostedToolCall(call) {
+        let detail = '';
+        const action = call.action || {};
+        if (action.type === 'search') {
+          const queries = Array.isArray(action.queries) ? action.queries.filter(query => typeof query === 'string') : [];
+          const query = typeof action.query === 'string' ? action.query : queries[0];
+          if (query) detail = `: ${query}`;
+        } else if (action.type === 'open_page' && typeof action.url === 'string') {
+          detail = `: ${action.url}`;
+        } else if (action.type === 'find_in_page' && typeof action.pattern === 'string') {
+          detail = `: ${action.pattern}`;
+        }
+        return `Provider ${call.name} ${call.status}${detail}`;
+      }
+
       function renderToolCall(call) {
         const result = findToolResult(call.id);
         const isError = result?.isError || false;
@@ -1235,6 +1250,8 @@
                   <div class="thinking-text">${escapeHtml(block.thinking)}</div>
                   <div class="thinking-collapsed">Thinking ...</div>
                 </div>`;
+              } else if (block.type === 'hostedToolCall') {
+                html += `<div class="hosted-tool-call">${escapeHtml(formatHostedToolCall(block))}</div>`;
               }
             }
 

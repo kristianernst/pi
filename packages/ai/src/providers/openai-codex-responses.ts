@@ -40,7 +40,12 @@ import {
 } from "../utils/diagnostics.js";
 import { AssistantMessageEventStream } from "../utils/event-stream.js";
 import { headersToRecord } from "../utils/headers.js";
-import { convertResponsesMessages, convertResponsesTools, processResponsesStream } from "./openai-responses-shared.js";
+import {
+	addHostedToolIncludes,
+	convertResponsesMessages,
+	convertResponsesTools,
+	processResponsesStream,
+} from "./openai-responses-shared.js";
 import { buildBaseOptions } from "./simple-options.js";
 
 // ============================================================================
@@ -90,7 +95,7 @@ interface RequestBody {
 	reasoning?: { effort?: string; summary?: string };
 	service_tier?: ResponseCreateParamsStreaming["service_tier"];
 	text?: { verbosity?: string };
-	include?: string[];
+	include?: ResponseCreateParamsStreaming["include"];
 	prompt_cache_key?: string;
 	[key: string]: unknown;
 }
@@ -393,6 +398,7 @@ function buildRequestBody(
 
 	if ((context.tools?.length ?? 0) > 0 || (context.hostedTools?.length ?? 0) > 0) {
 		body.tools = convertResponsesTools(context.tools ?? [], context.hostedTools ?? [], { strict: null });
+		body.include = addHostedToolIncludes(body.include, context.hostedTools);
 	}
 
 	if (options?.reasoningEffort !== undefined) {

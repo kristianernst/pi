@@ -1,4 +1,4 @@
-import type { AssistantMessage } from "@earendil-works/pi-ai";
+import type { AssistantMessage, HostedToolCallContent } from "@earendil-works/pi-ai";
 import { Container, Image, Markdown, type MarkdownTheme, Spacer, Text } from "@earendil-works/pi-tui";
 import { getMarkdownTheme, theme } from "../theme/theme.js";
 
@@ -70,18 +70,39 @@ export class AssistantMessageComponent extends Container {
 		return lines;
 	}
 
+	private hasVisibleBlock(content: AssistantMessage["content"][number]): boolean {
+		return (
+			(content.type === "text" && Boolean(content.text.trim())) ||
+			(content.type === "thinking" && Boolean(content.thinking.trim())) ||
+			(content.type === "image" && Boolean(content.data)) ||
+			content.type === "hostedToolCall"
+		);
+	}
+
+	private formatHostedToolCall(content: HostedToolCallContent): string {
+		let detail = "";
+		if (content.action?.type === "search") {
+			const rawQueries = Array.isArray(content.action.queries) ? (content.action.queries as unknown[]) : [];
+			const queries = rawQueries.filter((query): query is string => typeof query === "string");
+			const query = typeof content.action.query === "string" ? content.action.query : queries[0];
+			if (query) {
+				detail = `: ${query}`;
+			}
+		} else if (content.action?.type === "open_page" && typeof content.action.url === "string") {
+			detail = `: ${content.action.url}`;
+		} else if (content.action?.type === "find_in_page" && typeof content.action.pattern === "string") {
+			detail = `: ${content.action.pattern}`;
+		}
+		return `Provider ${content.name} ${content.status}${detail}`;
+	}
+
 	updateContent(message: AssistantMessage): void {
 		this.lastMessage = message;
 
 		// Clear content container
 		this.contentContainer.clear();
 
-		const hasVisibleContent = message.content.some(
-			(c) =>
-				(c.type === "text" && c.text.trim()) ||
-				(c.type === "thinking" && c.thinking.trim()) ||
-				(c.type === "image" && c.data),
-		);
+		const hasVisibleContent = message.content.some((content) => this.hasVisibleBlock(content));
 
 		if (hasVisibleContent) {
 			this.contentContainer.addChild(new Spacer(1));
@@ -99,12 +120,7 @@ export class AssistantMessageComponent extends Container {
 				// This avoids a superfluous blank line before separately-rendered tool execution blocks.
 				const hasVisibleContentAfter = message.content
 					.slice(i + 1)
-					.some(
-						(c) =>
-							(c.type === "text" && c.text.trim()) ||
-							(c.type === "thinking" && c.thinking.trim()) ||
-							(c.type === "image" && c.data),
-					);
+					.some((nextContent) => this.hasVisibleBlock(nextContent));
 
 				if (this.hideThinkingBlock) {
 					// Show static thinking label when hidden
@@ -132,12 +148,17 @@ export class AssistantMessageComponent extends Container {
 				);
 				const hasVisibleContentAfter = message.content
 					.slice(i + 1)
-					.some(
-						(c) =>
-							(c.type === "text" && c.text.trim()) ||
-							(c.type === "thinking" && c.thinking.trim()) ||
-							(c.type === "image" && c.data),
-					);
+					.some((nextContent) => this.hasVisibleBlock(nextContent));
+				if (hasVisibleContentAfter) {
+					this.contentContainer.addChild(new Spacer(1));
+				}
+			} else if (content.type === "hostedToolCall") {
+				this.contentContainer.addChild(
+					new Text(theme.italic(theme.fg("thinkingText", this.formatHostedToolCall(content))), 1, 0),
+				);
+				const hasVisibleContentAfter = message.content
+					.slice(i + 1)
+					.some((nextContent) => this.hasVisibleBlock(nextContent));
 				if (hasVisibleContentAfter) {
 					this.contentContainer.addChild(new Spacer(1));
 				}

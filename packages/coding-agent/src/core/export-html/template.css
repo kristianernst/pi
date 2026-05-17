@@ -456,6 +456,12 @@
       font-style: italic;
     }
 
+    .hosted-tool-call {
+      padding: var(--line-height);
+      color: var(--thinkingText);
+      font-style: italic;
+    }
+
     /* Tool execution */
     .tool-execution {
       padding: var(--line-height);

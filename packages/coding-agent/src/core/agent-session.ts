@@ -164,6 +164,8 @@ export interface AgentSessionConfig {
 	initialActiveToolNames?: string[];
 	/** Optional allowlist of tool names. When provided, only these tool names are exposed. */
 	allowedToolNames?: string[];
+	/** Disable provider-hosted tools in request preparation. */
+	disableHostedTools?: boolean;
 	/**
 	 * Override base tools (useful for custom runtimes).
 	 *
@@ -290,6 +292,7 @@ export class AgentSession {
 	private _extensionRunnerRef?: { current?: ExtensionRunner };
 	private _initialActiveToolNames?: string[];
 	private _allowedToolNames?: Set<string>;
+	private _disableHostedTools: boolean;
 	private _baseToolsOverride?: Record<string, AgentTool>;
 	private _sessionStartEvent: SessionStartEvent;
 	private _extensionUIContext?: ExtensionUIContext;
@@ -323,6 +326,7 @@ export class AgentSession {
 		this._extensionRunnerRef = config.extensionRunnerRef;
 		this._initialActiveToolNames = config.initialActiveToolNames;
 		this._allowedToolNames = config.allowedToolNames ? new Set(config.allowedToolNames) : undefined;
+		this._disableHostedTools = config.disableHostedTools ?? false;
 		this._baseToolsOverride = config.baseToolsOverride;
 		this._sessionStartEvent = config.sessionStartEvent ?? { type: "session_start", reason: "startup" };
 
@@ -390,7 +394,13 @@ export class AgentSession {
 	 */
 	private _installAgentToolHooks(): void {
 		this.agent.prepareRequestContext = async ({ model, context }) => {
-			const { hostedTools, promptGuidelines } = await this._extensionRunner.resolveHostedTools({ model, context });
+			if (this._disableHostedTools) {
+				return undefined;
+			}
+			const { hostedTools, promptGuidelines } = await this._extensionRunner.resolveHostedTools(
+				{ model, context },
+				this._allowedToolNames,
+			);
 			if (hostedTools.length === 0 && promptGuidelines.length === 0) {
 				return undefined;
 			}

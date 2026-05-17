@@ -6,6 +6,7 @@
 
 - Added generic hosted tool request support for OpenAI Responses-compatible providers.
 - Added OpenAI Responses image generation call parsing and replay metadata.
+- Added assistant hosted-tool events for OpenAI Responses web search calls, including replay metadata and source inclusion.
 
 ## [0.75.0] - 2026-05-17
 

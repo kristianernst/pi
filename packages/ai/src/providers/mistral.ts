@@ -529,6 +529,9 @@ function toChatMessages(messages: Message[], supportsImages: boolean): ChatCompl
 				if (block.type === "image") {
 					continue;
 				}
+				if (block.type === "hostedToolCall") {
+					continue;
+				}
 				toolCalls.push({
 					id: block.id,
 					type: "function",

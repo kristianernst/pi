@@ -134,6 +134,15 @@ for await (const event of s) {
     case 'thinking_end':
       console.log('[Thinking complete]');
       break;
+    case 'hosted_tool_start':
+      console.log(`\n[Provider tool started: ${event.hostedToolCall.name}]`);
+      break;
+    case 'hosted_tool_update':
+      console.log(`[Provider tool status: ${event.hostedToolCall.status}]`);
+      break;
+    case 'hosted_tool_end':
+      console.log(`[Provider tool completed: ${event.hostedToolCall.name}]`);
+      break;
     case 'toolcall_start':
       console.log(`\n[Tool call started: index ${event.contentIndex}]`);
       break;
@@ -381,6 +390,12 @@ All streaming events emitted during assistant message generation:
 | `thinking_start` | Thinking block starts | `contentIndex`: Position in content array |
 | `thinking_delta` | Thinking chunk received | `delta`: New text, `contentIndex`: Position |
 | `thinking_end` | Thinking block complete | `content`: Full thinking, `contentIndex`: Position |
+| `image_start` | Image block starts | `contentIndex`: Position in content array |
+| `image_delta` | Image bytes update | `data`: Base64 image data, `contentIndex`: Position |
+| `image_end` | Image block complete | `image`: Final image block |
+| `hosted_tool_start` | Provider-hosted tool begins | `hostedToolCall`: Provider-hosted tool call metadata |
+| `hosted_tool_update` | Provider-hosted tool status update | `hostedToolCall`: Updated provider-hosted tool call metadata |
+| `hosted_tool_end` | Provider-hosted tool complete | `hostedToolCall`: Final provider-hosted tool call metadata |
 | `toolcall_start` | Tool call begins | `contentIndex`: Position in content array |
 | `toolcall_delta` | Tool arguments streaming | `delta`: JSON chunk, `partial.content[contentIndex].arguments`: Partial parsed args |
 | `toolcall_end` | Tool call complete | `toolCall`: Complete validated tool call with `id`, `name`, `arguments` |

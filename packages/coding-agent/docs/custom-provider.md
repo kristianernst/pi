@@ -434,6 +434,12 @@ Push events via `stream.push()` in this order:
    - `{ type: "thinking_start", contentIndex, partial }` - Thinking started
    - `{ type: "thinking_delta", contentIndex, delta, partial }` - Thinking chunk
    - `{ type: "thinking_end", contentIndex, content, partial }` - Thinking ended
+   - `{ type: "image_start", contentIndex, partial }` - Image started
+   - `{ type: "image_delta", contentIndex, data, partial }` - Image data update
+   - `{ type: "image_end", contentIndex, image, partial }` - Image ended
+   - `{ type: "hosted_tool_start", contentIndex, hostedToolCall, partial }` - Provider-hosted tool started
+   - `{ type: "hosted_tool_update", contentIndex, hostedToolCall, partial }` - Provider-hosted tool status update
+   - `{ type: "hosted_tool_end", contentIndex, hostedToolCall, partial }` - Provider-hosted tool ended
    - `{ type: "toolcall_start", contentIndex, partial }` - Tool call started
    - `{ type: "toolcall_delta", contentIndex, delta, partial }` - Tool call JSON chunk
    - `{ type: "toolcall_end", contentIndex, toolCall, partial }` - Tool call ended

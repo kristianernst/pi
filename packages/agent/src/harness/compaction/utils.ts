@@ -97,6 +97,25 @@ function summarizeImages(images: Array<{ mimeType: string }>): string {
 		.join(", ");
 }
 
+function summarizeHostedToolAction(action: Record<string, unknown> | undefined): string {
+	if (!action) {
+		return "";
+	}
+	if (action.type === "search") {
+		const rawQueries = Array.isArray(action.queries) ? (action.queries as unknown[]) : [];
+		const queries = rawQueries.filter((query): query is string => typeof query === "string");
+		const query = typeof action.query === "string" ? action.query : queries[0];
+		return query ? ` query=${safeJsonStringify(query)}` : "";
+	}
+	if (action.type === "open_page" && typeof action.url === "string") {
+		return ` url=${safeJsonStringify(action.url)}`;
+	}
+	if (action.type === "find_in_page" && typeof action.pattern === "string") {
+		return ` pattern=${safeJsonStringify(action.pattern)}`;
+	}
+	return ` action=${safeJsonStringify(action)}`;
+}
+
 /** Serialize LLM messages to plain text for summarization prompts. */
 export function serializeConversation(messages: Message[]): string {
 	const parts: string[] = [];
@@ -117,6 +136,7 @@ export function serializeConversation(messages: Message[]): string {
 			const thinkingParts: string[] = [];
 			const imageParts: Array<{ mimeType: string }> = [];
 			const toolCalls: string[] = [];
+			const hostedToolCalls: string[] = [];
 
 			for (const block of msg.content) {
 				if (block.type === "text") {
@@ -131,6 +151,8 @@ export function serializeConversation(messages: Message[]): string {
 						.map(([k, v]) => `${k}=${safeJsonStringify(v)}`)
 						.join(", ");
 					toolCalls.push(`${block.name}(${argsStr})`);
+				} else if (block.type === "hostedToolCall") {
+					hostedToolCalls.push(`${block.name}[${block.status}]${summarizeHostedToolAction(block.action)}`);
 				}
 			}
 
@@ -145,6 +167,9 @@ export function serializeConversation(messages: Message[]): string {
 			}
 			if (toolCalls.length > 0) {
 				parts.push(`[Assistant tool calls]: ${toolCalls.join("; ")}`);
+			}
+			if (hostedToolCalls.length > 0) {
+				parts.push(`[Assistant hosted tool calls]: ${hostedToolCalls.join("; ")}`);
 			}
 		} else if (msg.role === "toolResult") {
 			const content = msg.content.flatMap((c) => (c.type === "text" ? [c.text] : [])).join("");

@@ -5,6 +5,7 @@
 ### Added
 
 - Added rendering for assistant image content.
+- Added rendering for assistant hosted-tool call content.
 
 ## [0.74.1] - 2026-05-16
 

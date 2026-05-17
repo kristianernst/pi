@@ -244,6 +244,15 @@ export interface ImageContent {
 	imageSignature?: string; // Provider-specific image generation metadata for replay
 }
 
+export interface HostedToolCallContent {
+	type: "hostedToolCall";
+	id: string;
+	name: string;
+	status: string;
+	action?: Record<string, unknown>;
+	hostedToolSignature?: string; // Provider-specific hosted tool metadata for replay
+}
+
 export interface ToolCall {
 	type: "toolCall";
 	id: string;
@@ -277,7 +286,7 @@ export interface UserMessage {
 
 export interface AssistantMessage {
 	role: "assistant";
-	content: (TextContent | ThinkingContent | ToolCall | ImageContent)[];
+	content: (TextContent | ThinkingContent | ToolCall | ImageContent | HostedToolCallContent)[];
 	api: Api;
 	provider: Provider;
 	model: string;
@@ -362,6 +371,19 @@ export type AssistantMessageEvent =
 	| { type: "image_start"; contentIndex: number; partial: AssistantMessage }
 	| { type: "image_delta"; contentIndex: number; data: string; partial: AssistantMessage }
 	| { type: "image_end"; contentIndex: number; image: ImageContent; partial: AssistantMessage }
+	| {
+			type: "hosted_tool_start";
+			contentIndex: number;
+			hostedToolCall: HostedToolCallContent;
+			partial: AssistantMessage;
+	  }
+	| {
+			type: "hosted_tool_update";
+			contentIndex: number;
+			hostedToolCall: HostedToolCallContent;
+			partial: AssistantMessage;
+	  }
+	| { type: "hosted_tool_end"; contentIndex: number; hostedToolCall: HostedToolCallContent; partial: AssistantMessage }
 	| { type: "toolcall_start"; contentIndex: number; partial: AssistantMessage }
 	| { type: "toolcall_delta"; contentIndex: number; delta: string; partial: AssistantMessage }
 	| { type: "toolcall_end"; contentIndex: number; toolCall: ToolCall; partial: AssistantMessage }

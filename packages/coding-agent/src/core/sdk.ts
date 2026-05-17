@@ -400,6 +400,7 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 		modelRegistry,
 		initialActiveToolNames,
 		allowedToolNames,
+		disableHostedTools: options.noTools === "all",
 		extensionRunnerRef,
 		sessionStartEvent: options.sessionStartEvent,
 	});

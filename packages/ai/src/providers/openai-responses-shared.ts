@@ -4,6 +4,7 @@ import type {
 	ResponseCreateParamsStreaming,
 	ResponseFunctionCallOutputItemList,
 	ResponseFunctionToolCall,
+	ResponseFunctionWebSearch,
 	ResponseInput,
 	ResponseInputContent,
 	ResponseInputImage,
@@ -19,6 +20,7 @@ import type {
 	AssistantMessage,
 	Context,
 	HostedTool,
+	HostedToolCallContent,
 	ImageContent,
 	Model,
 	StopReason,
@@ -39,7 +41,7 @@ import { transformMessages } from "./transform-messages.js";
 // Utilities
 // =============================================================================
 
-const OPENAI_HOSTED_IMAGE_REPLAY_PROVIDERS = new Set(["openai", "openai-codex"]);
+const OPENAI_HOSTED_TOOL_REPLAY_PROVIDERS = new Set(["openai", "openai-codex"]);
 
 function canReplayImageGenerationCall<TApi extends Api>(
 	model: Model<TApi>,
@@ -48,10 +50,24 @@ function canReplayImageGenerationCall<TApi extends Api>(
 ): boolean {
 	return (
 		(model.api === "openai-responses" || model.api === "openai-codex-responses") &&
-		OPENAI_HOSTED_IMAGE_REPLAY_PROVIDERS.has(model.provider) &&
+		OPENAI_HOSTED_TOOL_REPLAY_PROVIDERS.has(model.provider) &&
 		assistantMsg.api === model.api &&
 		assistantMsg.provider === model.provider &&
 		Boolean(block.imageSignature)
+	);
+}
+
+function canReplayHostedToolCall<TApi extends Api>(
+	model: Model<TApi>,
+	assistantMsg: AssistantMessage,
+	block: HostedToolCallContent,
+): boolean {
+	return (
+		(model.api === "openai-responses" || model.api === "openai-codex-responses") &&
+		OPENAI_HOSTED_TOOL_REPLAY_PROVIDERS.has(model.provider) &&
+		assistantMsg.api === model.api &&
+		assistantMsg.provider === model.provider &&
+		Boolean(block.hostedToolSignature)
 	);
 }
 
@@ -99,6 +115,19 @@ export interface ConvertResponsesMessagesOptions {
 
 export interface ConvertResponsesToolsOptions {
 	strict?: boolean | null;
+}
+
+type ResponsesInclude = NonNullable<ResponseCreateParamsStreaming["include"]>;
+
+export function addHostedToolIncludes(
+	include: ResponsesInclude | null | undefined,
+	hostedTools: HostedTool[] | undefined,
+): ResponsesInclude | undefined {
+	const merged = new Set(include ?? []);
+	if ((hostedTools ?? []).some((tool) => tool.type === "web_search" || tool.type === "web_search_preview")) {
+		merged.add("web_search_call.action.sources");
+	}
+	return merged.size > 0 ? Array.from(merged) : undefined;
 }
 
 // =============================================================================
@@ -239,6 +268,17 @@ export function convertResponsesMessages<TApi extends Api>(
 					} catch {
 						// Ignore non-OpenAI image metadata.
 					}
+				} else if (block.type === "hostedToolCall" && canReplayHostedToolCall(model, assistantMsg, block)) {
+					try {
+						const hostedToolItem = JSON.parse(
+							block.hostedToolSignature ?? "{}",
+						) as Partial<ResponseFunctionWebSearch>;
+						if (hostedToolItem.type === "web_search_call") {
+							output.push(hostedToolItem as ResponseFunctionWebSearch);
+						}
+					} catch {
+						// Ignore non-OpenAI hosted tool metadata.
+					}
 				}
 			}
 			if (output.length === 0) continue;
@@ -312,6 +352,67 @@ export function convertResponsesTools(
 	];
 }
 
+function createHostedWebSearchCall(item: ResponseFunctionWebSearch): HostedToolCallContent {
+	return {
+		type: "hostedToolCall",
+		id: item.id,
+		name: "web_search",
+		status: item.status,
+		action: item.action as unknown as Record<string, unknown>,
+		hostedToolSignature: JSON.stringify(item),
+	};
+}
+
+function snapshotHostedToolCall(content: HostedToolCallContent): HostedToolCallContent {
+	const action = content.action ? (JSON.parse(JSON.stringify(content.action)) as Record<string, unknown>) : undefined;
+	return {
+		...content,
+		action,
+	};
+}
+
+function findHostedToolCallBlock(
+	blocks: AssistantMessage["content"],
+	id: string,
+): { contentIndex: number; block: HostedToolCallContent } | undefined {
+	for (let contentIndex = 0; contentIndex < blocks.length; contentIndex++) {
+		const block = blocks[contentIndex];
+		if (block.type === "hostedToolCall" && block.id === id) {
+			return { contentIndex, block };
+		}
+	}
+	return undefined;
+}
+
+function ensureHostedWebSearchCallBlock(
+	blocks: AssistantMessage["content"],
+	stream: AssistantMessageEventStream,
+	output: AssistantMessage,
+	id: string,
+	status: ResponseFunctionWebSearch["status"],
+): { contentIndex: number; block: HostedToolCallContent } {
+	const existing = findHostedToolCallBlock(blocks, id);
+	if (existing) {
+		return existing;
+	}
+
+	const block: HostedToolCallContent = {
+		type: "hostedToolCall",
+		id,
+		name: "web_search",
+		status,
+	};
+	blocks.push(block);
+	const contentIndex = blocks.length - 1;
+	stream.push({
+		type: "hosted_tool_start",
+		contentIndex,
+		hostedToolCall: snapshotHostedToolCall(block),
+		partial: output,
+	});
+	return { contentIndex, block };
+}
+
 // =============================================================================
 // Stream processing
 // =============================================================================
@@ -327,9 +428,16 @@ export async function processResponsesStream<TApi extends Api>(
 		| ResponseReasoningItem
 		| ResponseOutputMessage
 		| ResponseFunctionToolCall
+		| ResponseFunctionWebSearch
 		| ResponseOutputItem.ImageGenerationCall
 		| null = null;
-	let currentBlock: ThinkingContent | TextContent | ImageContent | (ToolCall & { partialJson: string }) | null = null;
+	let currentBlock:
+		| ThinkingContent
+		| TextContent
+		| ImageContent
+		| HostedToolCallContent
+		| (ToolCall & { partialJson: string })
+		| null = null;
 	const blocks = output.content;
 	const blockIndex = () => blocks.length - 1;
 
@@ -369,6 +477,31 @@ export async function processResponsesStream<TApi extends Api>(
 				};
 				output.content.push(currentBlock);
 				stream.push({ type: "image_start", contentIndex: blockIndex(), partial: output });
+			} else if (item.type === "web_search_call") {
+				currentItem = item;
+				const hostedToolCall = createHostedWebSearchCall(item);
+				const existing = findHostedToolCallBlock(blocks, item.id);
+				if (existing) {
+					existing.block.status = hostedToolCall.status;
+					existing.block.action = hostedToolCall.action;
+					existing.block.hostedToolSignature = hostedToolCall.hostedToolSignature;
+					currentBlock = existing.block;
+					stream.push({
+						type: "hosted_tool_update",
+						contentIndex: existing.contentIndex,
+						hostedToolCall: snapshotHostedToolCall(existing.block),
+						partial: output,
+					});
+				} else {
+					currentBlock = hostedToolCall;
+					output.content.push(currentBlock);
+					stream.push({
+						type: "hosted_tool_start",
+						contentIndex: blockIndex(),
+						hostedToolCall: snapshotHostedToolCall(currentBlock),
+						partial: output,
+					});
+				}
 			}
 		} else if (event.type === "response.reasoning_summary_part.added") {
 			if (currentItem && currentItem.type === "reasoning") {
@@ -500,6 +633,25 @@ export async function processResponsesStream<TApi extends Api>(
 					partial: output,
 				});
 			}
+		} else if (
+			event.type === "response.web_search_call.in_progress" ||
+			event.type === "response.web_search_call.searching" ||
+			event.type === "response.web_search_call.completed"
+		) {
+			const status =
+				event.type === "response.web_search_call.searching"
+					? "searching"
+					: event.type === "response.web_search_call.completed"
+						? "completed"
+						: "in_progress";
+			const { contentIndex, block } = ensureHostedWebSearchCallBlock(blocks, stream, output, event.item_id, status);
+			block.status = status;
+			stream.push({
+				type: "hosted_tool_update",
+				contentIndex,
+				hostedToolCall: snapshotHostedToolCall(block),
+				partial: output,
+			});
 		} else if (event.type === "response.output_item.done") {
 			const item = event.item;
 
@@ -565,6 +717,39 @@ export async function processResponsesStream<TApi extends Api>(
 				}
 				currentBlock = null;
 				stream.push({ type: "image_end", contentIndex: blockIndex(), image, partial: output });
+			} else if (item.type === "web_search_call") {
+				const existing =
+					currentBlock?.type === "hostedToolCall" && currentBlock.id === item.id
+						? { contentIndex: blockIndex(), block: currentBlock }
+						: findHostedToolCallBlock(blocks, item.id);
+				const hostedToolCall = createHostedWebSearchCall(item);
+				if (existing) {
+					existing.block.status = hostedToolCall.status;
+					existing.block.action = hostedToolCall.action;
+					existing.block.hostedToolSignature = hostedToolCall.hostedToolSignature;
+					currentBlock = null;
+					stream.push({
+						type: "hosted_tool_end",
+						contentIndex: existing.contentIndex,
+						hostedToolCall: snapshotHostedToolCall(existing.block),
+						partial: output,
+					});
+				} else {
+					output.content.push(hostedToolCall);
+					currentBlock = null;
+					stream.push({
+						type: "hosted_tool_start",
+						contentIndex: blockIndex(),
+						hostedToolCall: snapshotHostedToolCall(hostedToolCall),
+						partial: output,
+					});
+					stream.push({
+						type: "hosted_tool_end",
+						contentIndex: blockIndex(),
+						hostedToolCall: snapshotHostedToolCall(hostedToolCall),
+						partial: output,
+					});
+				}
 			}
 		} else if (event.type === "response.completed") {
 			const response = event.response;

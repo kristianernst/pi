@@ -411,12 +411,16 @@ export class ExtensionRunner {
 
 	async resolveHostedTools(
 		context: HostedToolContext,
+		allowedHostedToolNames?: ReadonlySet<string>,
 	): Promise<{ hostedTools: HostedTool[]; promptGuidelines: string[] }> {
 		const hostedTools: HostedTool[] = [];
 		const promptGuidelines: string[] = [];
 
 		for (const { definition, sourceInfo } of this.getAllRegisteredHostedTools()) {
 			try {
+				if (allowedHostedToolNames && !allowedHostedToolNames.has(definition.name)) {
+					continue;
+				}
 				if (definition.supports && !(await definition.supports(context))) {
 					continue;
 				}

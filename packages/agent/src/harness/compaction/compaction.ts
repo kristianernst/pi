@@ -225,6 +225,8 @@ export function estimateTokens(message: AgentMessage): number {
 					chars += block.thinking.length;
 				} else if (block.type === "toolCall") {
 					chars += block.name.length + safeJsonStringify(block.arguments).length;
+				} else if (block.type === "hostedToolCall") {
+					chars += block.name.length + block.status.length + safeJsonStringify(block.action ?? {}).length;
 				}
 			}
 			return Math.ceil(chars / 4);

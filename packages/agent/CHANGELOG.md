@@ -6,6 +6,7 @@
 
 - Added a request-context preparation hook for request-scoped provider options such as hosted tools.
 - Added assistant image stream events and proxy reconstruction support.
+- Added assistant hosted-tool stream events and proxy reconstruction support.
 
 ## [0.75.0] - 2026-05-17
 

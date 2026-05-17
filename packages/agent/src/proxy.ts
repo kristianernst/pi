@@ -9,6 +9,7 @@ import {
 	type AssistantMessageEvent,
 	type Context,
 	EventStream,
+	type HostedToolCallContent,
 	type ImageContent,
 	type Model,
 	parseStreamingJson,
@@ -45,6 +46,29 @@ export type ProxyAssistantMessageEvent =
 	| { type: "image_start"; contentIndex: number; mimeType?: string; imageSignature?: string }
 	| { type: "image_delta"; contentIndex: number; data: string }
 	| { type: "image_end"; contentIndex: number; data?: string; mimeType?: string; imageSignature?: string }
+	| {
+			type: "hosted_tool_start";
+			contentIndex: number;
+			id: string;
+			name: string;
+			status: string;
+			action?: Record<string, unknown>;
+			hostedToolSignature?: string;
+	  }
+	| {
+			type: "hosted_tool_update";
+			contentIndex: number;
+			status: string;
+			action?: Record<string, unknown>;
+			hostedToolSignature?: string;
+	  }
+	| {
+			type: "hosted_tool_end";
+			contentIndex: number;
+			status: string;
+			action?: Record<string, unknown>;
+			hostedToolSignature?: string;
+	  }
 	| { type: "toolcall_start"; contentIndex: number; id: string; toolName: string }
 	| { type: "toolcall_delta"; contentIndex: number; delta: string }
 	| { type: "toolcall_end"; contentIndex: number }
@@ -352,6 +376,41 @@ function processProxyEvent(
 			throw new Error("Received image_end for non-image content");
 		}
 
+		case "hosted_tool_start": {
+			const hostedToolCall: HostedToolCallContent = {
+				type: "hostedToolCall",
+				id: proxyEvent.id,
+				name: proxyEvent.name,
+				status: proxyEvent.status,
+				action: proxyEvent.action,
+				hostedToolSignature: proxyEvent.hostedToolSignature,
+			};
+			partial.content[proxyEvent.contentIndex] = hostedToolCall;
+			return {
+				type: "hosted_tool_start",
+				contentIndex: proxyEvent.contentIndex,
+				hostedToolCall: snapshotHostedToolCall(hostedToolCall),
+				partial,
+			};
+		}
+
+		case "hosted_tool_update":
+		case "hosted_tool_end": {
+			const content = partial.content[proxyEvent.contentIndex];
+			if (content?.type === "hostedToolCall") {
+				content.status = proxyEvent.status;
+				content.action = proxyEvent.action ?? content.action;
+				content.hostedToolSignature = proxyEvent.hostedToolSignature ?? content.hostedToolSignature;
+				return {
+					type: proxyEvent.type,
+					contentIndex: proxyEvent.contentIndex,
+					hostedToolCall: snapshotHostedToolCall(content),
+					partial,
+				};
+			}
+			throw new Error(`Received ${proxyEvent.type} for non-hostedToolCall content`);
+		}
+
 		case "toolcall_start":
 			partial.content[proxyEvent.contentIndex] = {
 				type: "toolCall",
@@ -409,4 +468,12 @@ function processProxyEvent(
 			return undefined;
 		}
 	}
+}
+
+function snapshotHostedToolCall(content: HostedToolCallContent): HostedToolCallContent {
+	const action = content.action ? (JSON.parse(JSON.stringify(content.action)) as Record<string, unknown>) : undefined;
+	return {
+		...content,
+		action,
+	};
 }

@@ -332,6 +332,10 @@ export interface HarnessOptions {
 	tools?: AgentTool[];
 	/** Base tools override (replaces built-in read/bash/edit/write). */
 	baseToolsOverride?: Record<string, AgentTool>;
+	/** Disable hosted provider tools for this session. */
+	disableHostedTools?: boolean;
+	/** Optional allowlist of tool and hosted-tool names. */
+	allowedToolNames?: string[];
 	/** Optional resource loader override. */
 	resourceLoader?: ResourceLoader;
 	/** Inline extensions to load into the session resource loader. */
@@ -400,6 +404,8 @@ function createHarnessWithResourceLoader(
 		modelRegistry,
 		resourceLoader,
 		baseToolsOverride: options.baseToolsOverride,
+		disableHostedTools: options.disableHostedTools,
+		allowedToolNames: options.allowedToolNames,
 	});
 
 	const events: AgentSessionEvent[] = [];

@@ -1,4 +1,4 @@
-import type { Model, Usage } from "@earendil-works/pi-ai";
+import type { AssistantMessageEvent, Model, Usage } from "@earendil-works/pi-ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type ProxyAssistantMessageEvent, streamProxy } from "../src/proxy.js";
 
@@ -76,6 +76,64 @@ describe("streamProxy", () => {
 		expect(emitted).toEqual(["image_start", "image_end", "done"]);
 		expect(message.content).toEqual([
 			{ type: "image", data: "final-image", mimeType: "image/png", imageSignature: "image-signature" },
+		]);
+	});
+
+	it("reconstructs hosted tool call events", async () => {
+		const events: ProxyAssistantMessageEvent[] = [
+			{
+				type: "hosted_tool_start",
+				contentIndex: 0,
+				id: "ws_test",
+				name: "web_search",
+				status: "in_progress",
+			},
+			{
+				type: "hosted_tool_update",
+				contentIndex: 0,
+				status: "searching",
+			},
+			{
+				type: "hosted_tool_end",
+				contentIndex: 0,
+				status: "completed",
+				action: { type: "search", query: "grok latest" },
+				hostedToolSignature: "hosted-signature",
+			},
+			{ type: "done", reason: "stop", usage: createUsage() },
+		];
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => new Response(createSseBody(events), { status: 200 })),
+		);
+
+		const stream = streamProxy(
+			createModel(),
+			{ messages: [{ role: "user", content: "search the web", timestamp: Date.now() }] },
+			{ authToken: "token", proxyUrl: "https://proxy.test" },
+		);
+		const emitted: string[] = [];
+		const emittedEvents: AssistantMessageEvent[] = [];
+		for await (const event of stream) {
+			emitted.push(event.type);
+			emittedEvents.push(event);
+		}
+		const message = await stream.result();
+
+		expect(emitted).toEqual(["hosted_tool_start", "hosted_tool_update", "hosted_tool_end", "done"]);
+		const startEvent = emittedEvents.find((event) => event.type === "hosted_tool_start");
+		expect(startEvent?.type === "hosted_tool_start" ? startEvent.hostedToolCall.status : undefined).toBe(
+			"in_progress",
+		);
+		expect(message.content).toEqual([
+			{
+				type: "hostedToolCall",
+				id: "ws_test",
+				name: "web_search",
+				status: "completed",
+				action: { type: "search", query: "grok latest" },
+				hostedToolSignature: "hosted-signature",
+			},
 		]);
 	});
 });

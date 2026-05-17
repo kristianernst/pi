@@ -1,6 +1,7 @@
 import type {
 	Api,
 	AssistantMessage,
+	HostedToolCallContent,
 	ImageContent,
 	Message,
 	Model,
@@ -13,7 +14,7 @@ const NON_VISION_USER_IMAGE_PLACEHOLDER = "(image omitted: model does not suppor
 const NON_VISION_TOOL_IMAGE_PLACEHOLDER = "(tool image omitted: model does not support images)";
 const NON_REPLAYABLE_ASSISTANT_IMAGE_PLACEHOLDER =
 	"(assistant image omitted: model does not support replaying generated images)";
-const OPENAI_HOSTED_IMAGE_REPLAY_PROVIDERS = new Set(["openai", "openai-codex"]);
+const OPENAI_HOSTED_TOOL_REPLAY_PROVIDERS = new Set(["openai", "openai-codex"]);
 
 function replaceImagesWithPlaceholder(content: (TextContent | ImageContent)[], placeholder: string): TextContent[] {
 	const result: TextContent[] = [];
@@ -71,6 +72,18 @@ function hasOpenAIImageGenerationSignature(block: ImageContent): boolean {
 	}
 }
 
+function hasOpenAIHostedToolSignature(block: HostedToolCallContent): boolean {
+	if (!block.hostedToolSignature) {
+		return false;
+	}
+	try {
+		const parsed = JSON.parse(block.hostedToolSignature) as { type?: unknown };
+		return parsed.type === "web_search_call";
+	} catch {
+		return false;
+	}
+}
+
 function canReplayAssistantImage<TApi extends Api>(
 	model: Model<TApi>,
 	assistantMsg: AssistantMessage,
@@ -78,10 +91,24 @@ function canReplayAssistantImage<TApi extends Api>(
 ): boolean {
 	return (
 		(model.api === "openai-responses" || model.api === "openai-codex-responses") &&
-		OPENAI_HOSTED_IMAGE_REPLAY_PROVIDERS.has(model.provider) &&
+		OPENAI_HOSTED_TOOL_REPLAY_PROVIDERS.has(model.provider) &&
 		assistantMsg.api === model.api &&
 		assistantMsg.provider === model.provider &&
 		hasOpenAIImageGenerationSignature(block)
+	);
+}
+
+function canReplayAssistantHostedTool<TApi extends Api>(
+	model: Model<TApi>,
+	assistantMsg: AssistantMessage,
+	block: HostedToolCallContent,
+): boolean {
+	return (
+		(model.api === "openai-responses" || model.api === "openai-codex-responses") &&
+		OPENAI_HOSTED_TOOL_REPLAY_PROVIDERS.has(model.provider) &&
+		assistantMsg.api === model.api &&
+		assistantMsg.provider === model.provider &&
+		hasOpenAIHostedToolSignature(block)
 	);
 }
 
@@ -179,6 +206,10 @@ export function transformMessages<TApi extends Api>(
 						type: "text" as const,
 						text: `${NON_REPLAYABLE_ASSISTANT_IMAGE_PLACEHOLDER} (${block.mimeType})`,
 					};
+				}
+
+				if (block.type === "hostedToolCall" && canReplayAssistantHostedTool(model, assistantMsg, block)) {
+					return block;
 				}
 
 				return [];

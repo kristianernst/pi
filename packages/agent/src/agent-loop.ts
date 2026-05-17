@@ -337,6 +337,9 @@ async function streamAssistantResponse(
 			case "image_start":
 			case "image_delta":
 			case "image_end":
+			case "hosted_tool_start":
+			case "hosted_tool_update":
+			case "hosted_tool_end":
 			case "toolcall_start":
 			case "toolcall_delta":
 			case "toolcall_end":
