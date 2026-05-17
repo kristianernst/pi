@@ -7,6 +7,12 @@
 - Added a request-context preparation hook for request-scoped provider options such as hosted tools.
 - Added assistant image stream events and proxy reconstruction support.
 
+## [0.75.0] - 2026-05-17
+
+### Breaking Changes
+
+- Raised the minimum supported Node.js version to 22.19.0.
+
 ## [0.74.1] - 2026-05-16
 
 ## [0.74.0] - 2026-05-07
