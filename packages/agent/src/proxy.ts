@@ -9,6 +9,7 @@ import {
 	type AssistantMessageEvent,
 	type Context,
 	EventStream,
+	type ImageContent,
 	type Model,
 	parseStreamingJson,
 	type SimpleStreamOptions,
@@ -41,6 +42,9 @@ export type ProxyAssistantMessageEvent =
 	| { type: "thinking_start"; contentIndex: number }
 	| { type: "thinking_delta"; contentIndex: number; delta: string }
 	| { type: "thinking_end"; contentIndex: number; contentSignature?: string }
+	| { type: "image_start"; contentIndex: number; mimeType?: string; imageSignature?: string }
+	| { type: "image_delta"; contentIndex: number; data: string }
+	| { type: "image_end"; contentIndex: number; data?: string; mimeType?: string; imageSignature?: string }
 	| { type: "toolcall_start"; contentIndex: number; id: string; toolName: string }
 	| { type: "toolcall_delta"; contentIndex: number; delta: string }
 	| { type: "toolcall_end"; contentIndex: number }
@@ -305,6 +309,47 @@ function processProxyEvent(
 				};
 			}
 			throw new Error("Received thinking_end for non-thinking content");
+		}
+
+		case "image_start":
+			partial.content[proxyEvent.contentIndex] = {
+				type: "image",
+				data: "",
+				mimeType: proxyEvent.mimeType ?? "image/png",
+				imageSignature: proxyEvent.imageSignature,
+			};
+			return { type: "image_start", contentIndex: proxyEvent.contentIndex, partial };
+
+		case "image_delta": {
+			const content = partial.content[proxyEvent.contentIndex];
+			if (content?.type === "image") {
+				content.data = proxyEvent.data;
+				return {
+					type: "image_delta",
+					contentIndex: proxyEvent.contentIndex,
+					data: proxyEvent.data,
+					partial,
+				};
+			}
+			throw new Error("Received image_delta for non-image content");
+		}
+
+		case "image_end": {
+			const content = partial.content[proxyEvent.contentIndex];
+			if (content?.type === "image") {
+				if (proxyEvent.data !== undefined) {
+					content.data = proxyEvent.data;
+				}
+				content.mimeType = proxyEvent.mimeType ?? content.mimeType;
+				content.imageSignature = proxyEvent.imageSignature ?? content.imageSignature;
+				return {
+					type: "image_end",
+					contentIndex: proxyEvent.contentIndex,
+					image: content as ImageContent,
+					partial,
+				};
+			}
+			throw new Error("Received image_end for non-image content");
 		}
 
 		case "toolcall_start":

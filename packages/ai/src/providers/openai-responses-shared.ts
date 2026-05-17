@@ -8,6 +8,7 @@ import type {
 	ResponseInputContent,
 	ResponseInputImage,
 	ResponseInputText,
+	ResponseOutputItem,
 	ResponseOutputMessage,
 	ResponseReasoningItem,
 	ResponseStreamEvent,
@@ -37,6 +38,22 @@ import { transformMessages } from "./transform-messages.js";
 // =============================================================================
 // Utilities
 // =============================================================================
+
+const OPENAI_HOSTED_IMAGE_REPLAY_PROVIDERS = new Set(["openai", "openai-codex"]);
+
+function canReplayImageGenerationCall<TApi extends Api>(
+	model: Model<TApi>,
+	assistantMsg: AssistantMessage,
+	block: ImageContent,
+): boolean {
+	return (
+		(model.api === "openai-responses" || model.api === "openai-codex-responses") &&
+		OPENAI_HOSTED_IMAGE_REPLAY_PROVIDERS.has(model.provider) &&
+		assistantMsg.api === model.api &&
+		assistantMsg.provider === model.provider &&
+		Boolean(block.imageSignature)
+	);
+}
 
 function encodeTextSignatureV1(id: string, phase?: TextSignatureV1["phase"]): string {
 	const payload: TextSignatureV1 = { v: 1, id };
@@ -211,6 +228,17 @@ export function convertResponsesMessages<TApi extends Api>(
 						name: toolCall.name,
 						arguments: JSON.stringify(toolCall.arguments),
 					});
+				} else if (block.type === "image" && canReplayImageGenerationCall(model, assistantMsg, block)) {
+					try {
+						const imageItem = JSON.parse(
+							block.imageSignature ?? "{}",
+						) as Partial<ResponseOutputItem.ImageGenerationCall>;
+						if (imageItem.type === "image_generation_call") {
+							output.push(imageItem as ResponseOutputItem.ImageGenerationCall);
+						}
+					} catch {
+						// Ignore non-OpenAI image metadata.
+					}
 				}
 			}
 			if (output.length === 0) continue;
@@ -295,8 +323,13 @@ export async function processResponsesStream<TApi extends Api>(
 	model: Model<TApi>,
 	options?: OpenAIResponsesStreamOptions,
 ): Promise<void> {
-	let currentItem: ResponseReasoningItem | ResponseOutputMessage | ResponseFunctionToolCall | null = null;
-	let currentBlock: ThinkingContent | TextContent | (ToolCall & { partialJson: string }) | null = null;
+	let currentItem:
+		| ResponseReasoningItem
+		| ResponseOutputMessage
+		| ResponseFunctionToolCall
+		| ResponseOutputItem.ImageGenerationCall
+		| null = null;
+	let currentBlock: ThinkingContent | TextContent | ImageContent | (ToolCall & { partialJson: string }) | null = null;
 	const blocks = output.content;
 	const blockIndex = () => blocks.length - 1;
 
@@ -326,6 +359,16 @@ export async function processResponsesStream<TApi extends Api>(
 				};
 				output.content.push(currentBlock);
 				stream.push({ type: "toolcall_start", contentIndex: blockIndex(), partial: output });
+			} else if (item.type === "image_generation_call") {
+				currentItem = item;
+				currentBlock = {
+					type: "image",
+					data: item.result ?? "",
+					mimeType: "image/png",
+					imageSignature: JSON.stringify(item),
+				};
+				output.content.push(currentBlock);
+				stream.push({ type: "image_start", contentIndex: blockIndex(), partial: output });
 			}
 		} else if (event.type === "response.reasoning_summary_part.added") {
 			if (currentItem && currentItem.type === "reasoning") {
@@ -443,6 +486,20 @@ export async function processResponsesStream<TApi extends Api>(
 					}
 				}
 			}
+		} else if (event.type === "response.image_generation_call.partial_image") {
+			if (
+				currentItem?.type === "image_generation_call" &&
+				currentBlock?.type === "image" &&
+				event.item_id === currentItem.id
+			) {
+				currentBlock.data = event.partial_image_b64;
+				stream.push({
+					type: "image_delta",
+					contentIndex: blockIndex(),
+					data: event.partial_image_b64,
+					partial: output,
+				});
+			}
 		} else if (event.type === "response.output_item.done") {
 			const item = event.item;
 
@@ -492,6 +549,22 @@ export async function processResponsesStream<TApi extends Api>(
 
 				currentBlock = null;
 				stream.push({ type: "toolcall_end", contentIndex: blockIndex(), toolCall, partial: output });
+			} else if (item.type === "image_generation_call") {
+				const image =
+					currentBlock?.type === "image"
+						? currentBlock
+						: ({
+								type: "image",
+								data: "",
+								mimeType: "image/png",
+							} satisfies ImageContent);
+				image.data = item.result ?? image.data;
+				image.imageSignature = JSON.stringify(item);
+				if (!currentBlock || currentBlock.type !== "image") {
+					output.content.push(image);
+				}
+				currentBlock = null;
+				stream.push({ type: "image_end", contentIndex: blockIndex(), image, partial: output });
 			}
 		} else if (event.type === "response.completed") {
 			const response = event.response;

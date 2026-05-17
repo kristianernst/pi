@@ -76,4 +76,44 @@ describe("serializeConversation", () => {
 		expect(result).not.toContain("truncated");
 		expect(result).toContain(longText);
 	});
+
+	it("should preserve image presence without embedding image bytes", () => {
+		const messages: Message[] = [
+			{
+				role: "assistant",
+				content: [
+					{ type: "image", data: "assistant-image-bytes", mimeType: "image/png" },
+					{ type: "image", data: "second-image-bytes", mimeType: "image/png" },
+				],
+				api: "openai-responses",
+				provider: "openai",
+				model: "test",
+				usage: {
+					input: 0,
+					output: 0,
+					cacheRead: 0,
+					cacheWrite: 0,
+					totalTokens: 0,
+					cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+				},
+				stopReason: "stop",
+				timestamp: Date.now(),
+			},
+			{
+				role: "toolResult",
+				toolCallId: "tc1",
+				toolName: "screenshot",
+				content: [{ type: "image", data: "tool-image-bytes", mimeType: "image/jpeg" }],
+				isError: false,
+				timestamp: Date.now(),
+			},
+		];
+
+		const result = serializeConversation(messages);
+
+		expect(result).toContain("[Assistant images]: 2 images (image/png)");
+		expect(result).toContain("[Tool result images]: 1 image (image/jpeg)");
+		expect(result).not.toContain("assistant-image-bytes");
+		expect(result).not.toContain("tool-image-bytes");
+	});
 });

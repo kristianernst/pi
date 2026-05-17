@@ -121,6 +121,63 @@ describe("ExtensionRunner", () => {
 			expect(resolved.hostedTools).toEqual([{ type: "web_search_preview", message_count: 1 }]);
 			expect(resolved.promptGuidelines).toEqual(["Use web search for recent information."]);
 		});
+
+		it("isolates hosted tool extension errors and continues resolving other hosted tools", async () => {
+			const extCode = `
+				export default function(pi) {
+					pi.registerHostedTool({
+						name: "broken.supports",
+						supports: () => { throw new Error("supports failed"); },
+						create: () => ({ type: "broken" }),
+					});
+					pi.registerHostedTool({
+						name: "broken.create",
+						create: () => { throw new Error("create failed"); },
+					});
+					pi.registerHostedTool({
+						name: "working.web_search",
+						create: () => ({ type: "web_search" }),
+						promptGuidelines: () => { throw new Error("guidelines failed"); },
+					});
+					pi.registerHostedTool({
+						name: "working.image_generation",
+						create: () => ({ type: "image_generation" }),
+					});
+				}
+			`;
+			fs.writeFileSync(path.join(extensionsDir, "hosted-errors.ts"), extCode);
+
+			const result = await discoverAndLoadExtensions([], tempDir, tempDir);
+			const runner = new ExtensionRunner(result.extensions, result.runtime, tempDir, sessionManager, modelRegistry);
+			const errors: string[] = [];
+			runner.onError((error) => {
+				errors.push(`${error.event}:${error.error}`);
+			});
+			const model: Model<"openai-responses"> = {
+				id: "gpt-test",
+				name: "GPT Test",
+				api: "openai-responses",
+				provider: "openai",
+				baseUrl: "https://api.openai.com/v1",
+				reasoning: false,
+				input: ["text"],
+				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+				contextWindow: 128000,
+				maxTokens: 4096,
+			};
+
+			const resolved = await runner.resolveHostedTools({
+				model,
+				context: { messages: [{ role: "user", content: "search", timestamp: Date.now() }] },
+			});
+
+			expect(resolved.hostedTools).toEqual([{ type: "image_generation" }]);
+			expect(errors).toEqual([
+				"hosted_tool:broken.supports:supports failed",
+				"hosted_tool:broken.create:create failed",
+				"hosted_tool:working.web_search:guidelines failed",
+			]);
+		});
 	});
 
 	describe("shortcut conflicts", () => {

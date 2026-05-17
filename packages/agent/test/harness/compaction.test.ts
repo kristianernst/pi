@@ -434,6 +434,31 @@ describe("harness compaction", () => {
 		expect(result).toContain("[... 3000 more characters truncated]");
 	});
 
+	it("serializes image presence without image bytes", () => {
+		const messages = convertMessages([
+			{
+				role: "assistant",
+				content: [{ type: "image", data: "assistant-image-bytes", mimeType: "image/png" }],
+				api: "openai-responses",
+				provider: "openai",
+				model: "test",
+				usage: {
+					input: 0,
+					output: 0,
+					cacheRead: 0,
+					cacheWrite: 0,
+					totalTokens: 0,
+					cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+				},
+				stopReason: "stop",
+				timestamp: Date.now(),
+			},
+		]);
+		const result = serializeConversation(messages);
+		expect(result).toContain("[Assistant images]: 1 image (image/png)");
+		expect(result).not.toContain("assistant-image-bytes");
+	});
+
 	it("passes reasoning through generateSummary only for reasoning models with thinking enabled", async () => {
 		const messages: AgentMessage[] = [createUserMessage("Summarize this.")];
 		const seenOptions: Array<Record<string, unknown> | undefined> = [];

@@ -5,6 +5,7 @@
 ### Added
 
 - Added extension registration for provider-hosted tools that are attached to matching model requests.
+- Added built-in OpenAI hosted image generation and web search extension tools.
 
 ## [0.74.1] - 2026-05-16
 

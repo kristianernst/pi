@@ -87,6 +87,16 @@ function truncateForSummary(text: string, maxChars: number): string {
 	return `${text.slice(0, maxChars)}\n\n[... ${truncatedChars} more characters truncated]`;
 }
 
+function summarizeImages(images: Array<{ mimeType: string }>): string {
+	const counts = new Map<string, number>();
+	for (const image of images) {
+		counts.set(image.mimeType, (counts.get(image.mimeType) ?? 0) + 1);
+	}
+	return Array.from(counts.entries())
+		.map(([mimeType, count]) => `${count} image${count === 1 ? "" : "s"} (${mimeType})`)
+		.join(", ");
+}
+
 /** Serialize LLM messages to plain text for summarization prompts. */
 export function serializeConversation(messages: Message[]): string {
 	const parts: string[] = [];
@@ -96,14 +106,16 @@ export function serializeConversation(messages: Message[]): string {
 			const content =
 				typeof msg.content === "string"
 					? msg.content
-					: msg.content
-							.filter((c): c is { type: "text"; text: string } => c.type === "text")
-							.map((c) => c.text)
-							.join("");
+					: msg.content.flatMap((c) => (c.type === "text" ? [c.text] : [])).join("");
 			if (content) parts.push(`[User]: ${content}`);
+			if (Array.isArray(msg.content)) {
+				const images = msg.content.filter((c) => c.type === "image");
+				if (images.length > 0) parts.push(`[User images]: ${summarizeImages(images)}`);
+			}
 		} else if (msg.role === "assistant") {
 			const textParts: string[] = [];
 			const thinkingParts: string[] = [];
+			const imageParts: Array<{ mimeType: string }> = [];
 			const toolCalls: string[] = [];
 
 			for (const block of msg.content) {
@@ -111,6 +123,8 @@ export function serializeConversation(messages: Message[]): string {
 					textParts.push(block.text);
 				} else if (block.type === "thinking") {
 					thinkingParts.push(block.thinking);
+				} else if (block.type === "image") {
+					imageParts.push(block);
 				} else if (block.type === "toolCall") {
 					const args = block.arguments as Record<string, unknown>;
 					const argsStr = Object.entries(args)
@@ -126,17 +140,19 @@ export function serializeConversation(messages: Message[]): string {
 			if (textParts.length > 0) {
 				parts.push(`[Assistant]: ${textParts.join("\n")}`);
 			}
+			if (imageParts.length > 0) {
+				parts.push(`[Assistant images]: ${summarizeImages(imageParts)}`);
+			}
 			if (toolCalls.length > 0) {
 				parts.push(`[Assistant tool calls]: ${toolCalls.join("; ")}`);
 			}
 		} else if (msg.role === "toolResult") {
-			const content = msg.content
-				.filter((c): c is { type: "text"; text: string } => c.type === "text")
-				.map((c) => c.text)
-				.join("");
+			const content = msg.content.flatMap((c) => (c.type === "text" ? [c.text] : [])).join("");
 			if (content) {
 				parts.push(`[Tool result]: ${truncateForSummary(content, TOOL_RESULT_MAX_CHARS)}`);
 			}
+			const images = msg.content.filter((c) => c.type === "image");
+			if (images.length > 0) parts.push(`[Tool result images]: ${summarizeImages(images)}`);
 		}
 	}
 

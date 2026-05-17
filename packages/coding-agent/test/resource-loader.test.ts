@@ -38,6 +38,18 @@ describe("DefaultResourceLoader", () => {
 			expect(loader.getThemes().themes).toEqual([]);
 		});
 
+		it("should load built-in extensions when enabled", async () => {
+			const loader = new DefaultResourceLoader({ cwd, agentDir, includeBuiltInExtensions: true });
+			await loader.reload();
+
+			const hostedToolNames = loader
+				.getExtensions()
+				.extensions.flatMap((extension) => Array.from(extension.hostedTools.keys()));
+
+			expect(hostedToolNames).toContain("openai.image_generation");
+			expect(hostedToolNames).toContain("openai.web_search");
+		});
+
 		it("should discover skills from agentDir", async () => {
 			const skillsDir = join(agentDir, "skills");
 			mkdirSync(skillsDir, { recursive: true });

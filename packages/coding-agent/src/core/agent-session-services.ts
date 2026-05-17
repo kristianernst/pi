@@ -139,6 +139,7 @@ export async function createAgentSessionServices(
 		cwd,
 		agentDir,
 		settingsManager,
+		includeBuiltInExtensions: options.resourceLoaderOptions?.includeBuiltInExtensions ?? true,
 	});
 	await resourceLoader.reload();
 

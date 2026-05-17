@@ -26,6 +26,21 @@ function makeCopilotClaudeModel(): Model<"anthropic-messages"> {
 	};
 }
 
+function makeBedrockTextModel(): Model<"bedrock-converse-stream"> {
+	return {
+		id: "anthropic.claude-sonnet-4-5-20250929-v1:0",
+		name: "Claude Sonnet",
+		api: "bedrock-converse-stream",
+		provider: "amazon-bedrock",
+		baseUrl: "https://bedrock-runtime.us-east-1.amazonaws.com",
+		reasoning: true,
+		input: ["text"],
+		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+		contextWindow: 200000,
+		maxTokens: 64000,
+	};
+}
+
 function makeAssistantMessage(content: AssistantMessage["content"]): AssistantMessage {
 	return {
 		role: "assistant",
@@ -187,5 +202,26 @@ describe("OpenAI to Anthropic session migration for Copilot Claude", () => {
 			toolName: "bash",
 			content: [{ type: "text", text: "No result provided" }],
 		});
+	});
+
+	it("converts assistant image blocks to text for providers that cannot replay generated images", () => {
+		const model = makeBedrockTextModel();
+		const messages: Message[] = [
+			{ role: "user", content: "continue", timestamp: Date.now() },
+			{
+				...makeAssistantMessage([{ type: "image", data: "image-bytes", mimeType: "image/png" }]),
+				stopReason: "stop",
+			},
+		];
+
+		const result = transformMessages(messages, model);
+		const assistantMsg = result.find((message) => message.role === "assistant") as AssistantMessage;
+
+		expect(assistantMsg.content).toEqual([
+			{
+				type: "text",
+				text: "(assistant image omitted: model does not support replaying generated images) (image/png)",
+			},
+		]);
 	});
 });

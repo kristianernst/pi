@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Added rendering for assistant image content.
+
 ## [0.74.1] - 2026-05-16
 
 ## [0.74.0] - 2026-05-07

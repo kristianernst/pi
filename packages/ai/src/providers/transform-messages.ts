@@ -11,6 +11,9 @@ import type {
 
 const NON_VISION_USER_IMAGE_PLACEHOLDER = "(image omitted: model does not support images)";
 const NON_VISION_TOOL_IMAGE_PLACEHOLDER = "(tool image omitted: model does not support images)";
+const NON_REPLAYABLE_ASSISTANT_IMAGE_PLACEHOLDER =
+	"(assistant image omitted: model does not support replaying generated images)";
+const OPENAI_HOSTED_IMAGE_REPLAY_PROVIDERS = new Set(["openai", "openai-codex"]);
 
 function replaceImagesWithPlaceholder(content: (TextContent | ImageContent)[], placeholder: string): TextContent[] {
 	const result: TextContent[] = [];
@@ -54,6 +57,32 @@ function downgradeUnsupportedImages<TApi extends Api>(messages: Message[], model
 
 		return msg;
 	});
+}
+
+function hasOpenAIImageGenerationSignature(block: ImageContent): boolean {
+	if (!block.imageSignature) {
+		return false;
+	}
+	try {
+		const parsed = JSON.parse(block.imageSignature) as { type?: unknown };
+		return parsed.type === "image_generation_call";
+	} catch {
+		return false;
+	}
+}
+
+function canReplayAssistantImage<TApi extends Api>(
+	model: Model<TApi>,
+	assistantMsg: AssistantMessage,
+	block: ImageContent,
+): boolean {
+	return (
+		(model.api === "openai-responses" || model.api === "openai-codex-responses") &&
+		OPENAI_HOSTED_IMAGE_REPLAY_PROVIDERS.has(model.provider) &&
+		assistantMsg.api === model.api &&
+		assistantMsg.provider === model.provider &&
+		hasOpenAIImageGenerationSignature(block)
+	);
 }
 
 /**
@@ -141,7 +170,18 @@ export function transformMessages<TApi extends Api>(
 					return normalizedToolCall;
 				}
 
-				return block;
+				if (block.type === "image" && canReplayAssistantImage(model, assistantMsg, block)) {
+					return block;
+				}
+
+				if (block.type === "image") {
+					return {
+						type: "text" as const,
+						text: `${NON_REPLAYABLE_ASSISTANT_IMAGE_PLACEHOLDER} (${block.mimeType})`,
+					};
+				}
+
+				return [];
 			});
 
 			return {

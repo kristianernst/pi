@@ -108,6 +108,14 @@ export class AssistantMessage extends LitElement {
 		for (const chunk of this.message.content) {
 			if (chunk.type === "text" && chunk.text.trim() !== "") {
 				orderedParts.push(html`<markdown-block .content=${chunk.text}></markdown-block>`);
+			} else if (chunk.type === "image" && chunk.data) {
+				orderedParts.push(
+					html`<img
+						class="max-w-full rounded-lg border border-border"
+						src=${`data:${chunk.mimeType};base64,${chunk.data}`}
+						alt="Generated image"
+					/>`,
+				);
 			} else if (chunk.type === "thinking" && chunk.thinking.trim() !== "") {
 				orderedParts.push(
 					html`<thinking-block .content=${chunk.thinking} .isStreaming=${this.isStreaming}></thinking-block>`,

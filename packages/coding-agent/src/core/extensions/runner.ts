@@ -415,22 +415,36 @@ export class ExtensionRunner {
 		const hostedTools: HostedTool[] = [];
 		const promptGuidelines: string[] = [];
 
-		for (const { definition } of this.getAllRegisteredHostedTools()) {
-			if (definition.supports && !(await definition.supports(context))) {
-				continue;
-			}
+		for (const { definition, sourceInfo } of this.getAllRegisteredHostedTools()) {
+			try {
+				if (definition.supports && !(await definition.supports(context))) {
+					continue;
+				}
 
-			const created = await definition.create(context);
-			const createdTools = Array.isArray(created) ? created : created ? [created] : [];
-			if (createdTools.length === 0) {
-				continue;
-			}
-			hostedTools.push(...createdTools);
+				const created = await definition.create(context);
+				const createdTools = Array.isArray(created) ? created : created ? [created] : [];
+				if (createdTools.length === 0) {
+					continue;
+				}
+				const resolvedPromptGuidelines: string[] = [];
 
-			if (Array.isArray(definition.promptGuidelines)) {
-				promptGuidelines.push(...definition.promptGuidelines);
-			} else if (definition.promptGuidelines) {
-				promptGuidelines.push(...(await definition.promptGuidelines(context)));
+				if (Array.isArray(definition.promptGuidelines)) {
+					resolvedPromptGuidelines.push(...definition.promptGuidelines);
+				} else if (definition.promptGuidelines) {
+					resolvedPromptGuidelines.push(...(await definition.promptGuidelines(context)));
+				}
+
+				hostedTools.push(...createdTools);
+				promptGuidelines.push(...resolvedPromptGuidelines);
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error);
+				const stack = error instanceof Error ? error.stack : undefined;
+				this.emitError({
+					extensionPath: sourceInfo.path,
+					event: `hosted_tool:${definition.name}`,
+					error: message,
+					stack,
+				});
 			}
 		}
 

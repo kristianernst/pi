@@ -5,6 +5,7 @@
 ### Added
 
 - Added generic hosted tool request support for OpenAI Responses-compatible providers.
+- Added OpenAI Responses image generation call parsing and replay metadata.
 
 ## [0.74.1] - 2026-05-16
 
