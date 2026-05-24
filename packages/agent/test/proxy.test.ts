@@ -1,6 +1,6 @@
 import type { AssistantMessageEvent, Model, Usage } from "@earendil-works/pi-ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type ProxyAssistantMessageEvent, streamProxy } from "../src/proxy.js";
+import { type ProxyAssistantMessageEvent, streamProxy } from "../src/proxy.ts";
 
 function createUsage(): Usage {
 	return {

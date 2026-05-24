@@ -1,8 +1,8 @@
 import type { ResponseStreamEvent } from "openai/resources/responses/responses.js";
 import { describe, expect, it, vi } from "vitest";
-import { convertResponsesMessages, processResponsesStream } from "../src/providers/openai-responses-shared.js";
-import type { AssistantMessage, AssistantMessageEvent, Context, Model } from "../src/types.js";
-import { AssistantMessageEventStream } from "../src/utils/event-stream.js";
+import { convertResponsesMessages, processResponsesStream } from "../src/providers/openai-responses-shared.ts";
+import type { AssistantMessage, AssistantMessageEvent, Context, Model } from "../src/types.ts";
+import { AssistantMessageEventStream } from "../src/utils/event-stream.ts";
 
 const model: Model<"openai-responses"> = {
 	id: "gpt-5.5",

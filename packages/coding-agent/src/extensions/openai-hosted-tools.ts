@@ -1,4 +1,4 @@
-import type { ExtensionAPI, HostedToolContext } from "../core/extensions/types.js";
+import type { ExtensionAPI, HostedToolContext } from "../core/extensions/types.ts";
 
 const OPENAI_HOSTED_TOOL_PROVIDERS = new Set(["openai", "openai-codex"]);
 

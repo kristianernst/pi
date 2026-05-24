@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { ExtensionFactory } from "../src/index.js";
-import { createHarnessWithExtensions } from "./test-harness.js";
+import type { ExtensionFactory } from "../src/index.ts";
+import { createHarnessWithExtensions } from "./test-harness.ts";
 
 describe("AgentSession hosted tools", () => {
 	it("adds extension-hosted tools and prompt guidelines to the provider request", async () => {

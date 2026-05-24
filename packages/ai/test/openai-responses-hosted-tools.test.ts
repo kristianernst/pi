@@ -6,9 +6,9 @@ import {
 	convertResponsesMessages,
 	convertResponsesTools,
 	processResponsesStream,
-} from "../src/providers/openai-responses-shared.js";
-import type { AssistantMessage, AssistantMessageEvent, Context, HostedTool, Model, Tool } from "../src/types.js";
-import { AssistantMessageEventStream } from "../src/utils/event-stream.js";
+} from "../src/providers/openai-responses-shared.ts";
+import type { AssistantMessage, AssistantMessageEvent, Context, HostedTool, Model, Tool } from "../src/types.ts";
+import { AssistantMessageEventStream } from "../src/utils/event-stream.ts";
 
 const model: Model<"openai-responses"> = {
 	id: "gpt-5.5",
